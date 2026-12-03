@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% block title %}{{ student.name or member_id }} ({{ member_id }}) — {{ config.portal_title }}{% endblock %}
+
+{% block body %}
+<main class="status-page">
+  <header class="status-head">
+    <a class="head-brand" href="/">
+      <img src="{{ url_for('static', filename='logo.jpg') }}" alt="School logo" />
+      <span>{{ config.portal_title }}</span>
+    </a>
+    <div class="live-cluster">
+      <span class="live-pill" id="livePill"><span class="dot"></span> LIVE</span>
+      <span class="updated" id="updatedAt">Updated just now</span>
+      <button class="btn-ghost" id="refreshBtn" title="Refresh now">↻ Refresh</button>
+    </div>
+  </header>
+
+  <section class="glass student-card">
+    <div class="status-ring status-{{ student.status_key }}" id="statusRing">
+      {% if student.photo_url %}<img class="status-photo" id="statusPhoto" src="{{ student.photo_url }}" alt="" onerror="var o=document.createElement('span');o.className='status-orb';o.id='statusOrb';this.replaceWith(o)" />{% else %}<span class="status-orb" id="statusOrb"></span>{% endif %}
+    </div>
+
+    <div class="status-label status-{{ student.status_key }}" id="statusLabel">
+      {{ (student.status or "STATUS UNKNOWN") | upper }}
+    </div>
+
+    <h1 class="student-name" id="studentName">{{ student.name or "Student" }}</h1>
+    <p class="student-id">Member ID: <strong>{{ student.member_id }}</strong></p>
+
+    {% set b = student.board %}
+    {% if b %}
+    {% if b.weekly %}<p class="week-chip" id="weekChip">📅 This week · <span id="weekLabel">{{ b.week_label }}</span></p>{% endif %}
+    <div class="rank-chip" id="rankChip"{% if not b.rank %} hidden{% endif %}>
+      🏆 RANK <strong id="rankValue">#{{ b.rank }}</strong> <span id="rankOf">of {{ b.students }}{% if b.weekly %} this week{% endif %}</span>
+    </div>
+    {% endif %}
+
+    {% if student.fields %}
+    <dl class="field-grid" id="fieldGrid">
+      {% for field in student.fields %}
+      <div class="field">
+        <dt>{{ field.label }}</dt>
+        <dd>{{ field.value }}</dd>
+      </div>
+      {% endfor %}
+    </dl>
+    {% endif %}
+
+    {% if b %}
+    <div class="gs-stats" id="gsStats" aria-label="GStatus points">
+      <div class="gs-stat"><span>Positive</span><strong class="pos" id="bPositive">{{ b.positive }}</strong></div>
+      <div class="gs-stat"><span>Negative</span><strong class="neg" id="bNegative">{{ b.negative }}</strong></div>
+    </div>
+    {% endif %}
+
+    {% if student.has_points_column or b %}
+    <div class="points-block">
+      <span class="points-label" id="pointsLabel">{% if b and b.weekly %}Week Points{% else %}GStatus Total{% endif %}</span>
+      <span class="points-value" id="pointsValue">⭐ {{ b.total if b else student.total_points }}</span>
+    </div>
+    {% endif %}
+
+    <div class="history-actions">
+      <button class="btn-primary btn-history" id="historyBtn">📜 VIEW HISTORY</button>
+      <button class="btn-ghost btn-graph" id="graphBtn">📈 IMPROVEMENT GRAPH</button>
+    </div>
+
+  </section>
+
+  <p class="toast" id="toast" hidden>✨ New activity added!</p>
+</main>
+
+<div class="drawer-overlay" id="drawerOverlay" hidden></div>
+
+<aside class="drawer" id="drawer" aria-hidden="true" aria-label="Activity history">
+  <div class="drawer-head">
+    <h2>HISTORY</h2>
+    <button class="drawer-close" id="drawerClose" aria-label="Close history">✕</button>
+  </div>
+
+  <div class="drawer-identity">
+    <strong id="drawerName">{{ student.name or "Student" }}</strong>
+    <span>Member ID: {{ student.member_id }}</span>
+  </div>
+
+  <div class="summary-grid" id="summaryGrid">
+    <div class="summary"><span>Positive</span><strong class="pos" id="sumEarned">{{ student.points_earned }}</strong></div>
+    <div class="summary"><span>Negative</span><strong class="neg" id="sumDeducted">{{ student.points_deducted }}</strong></div>
+    <div class="summary total"><span>GStatus Total</span><strong id="sumTotal">⭐ {{ student.total_points }}</strong></div>
+  </div>
+
+  <div class="view-toggle" role="tablist" aria-label="History view">
+    <button type="button" class="view-tab active" id="viewList" role="tab" aria-selected="true">📜 List</button>
+    <button type="button" class="view-tab" id="viewGraph" role="tab" aria-selected="false">📈 Improvement</button>
+  </div>
+
+  <div class="drawer-filters">
+    <select id="filterActivity" aria-label="Filter by activity">
+      <option value="">All Activities</option>
+    </select>
+    <select id="filterRange" aria-label="Filter by date">
+      <option value="all">All Time</option>
+      <option value="today">Today</option>
+      <option value="week">This Week</option>
+      <option value="month">This Month</option>
+    </select>
+    <input type="search" id="filterSearch" placeholder="Search history…" aria-label="Search history" />
+  </div>
+
+  <div class="history-list" id="historyList"></div>
+
+  <div class="graph-panel" id="graphPanel" hidden>
+    <div class="graph-options">
+      <label>Show
+        <select id="graphMode" aria-label="Graph type">
+          <option value="week" selected>Points per week</option>
+          <option value="total">Running GStatus Total</option>
+          <option value="day">Points per day</option>
+        </select>
+      </label>
+    </div>
+    <div class="improve-grid" id="improveGrid"></div>
+    <div class="graph-wrap" id="graphWrap"></div>
+    <p class="graph-note" id="graphNote"></p>
+  </div>
+
+  <div class="drawer-foot">
+    <span>GSTATUS TOTAL</span>
+    <strong id="footTotal">⭐ {{ student.total_points }}</strong>
+  </div>
+</aside>
+{% endblock %}
+
+{% block scripts %}
+<script id="studentData" type="application/json">{{ student | tojson }}</script>
+<script>
+  window.G_STATUS = {
+    memberId: {{ student.member_id | tojson }},
+    refreshSeconds: {{ refresh_seconds }}
+  };
+</script>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+{% endblock %}
